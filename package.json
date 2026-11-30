@@ -1,0 +1,29 @@
+{
+  "name": "mcp-browse",
+  "version": "2.0.0",
+  "description": "Cross-platform MCP web browsing server with rotating proxy/VPN IP changer. Works on Termux/Android, Linux, macOS, Windows. No Chromium required.",
+  "main": "dist/index.js",
+  "bin": "dist/index.js",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "cheerio": "^1.0.0",
+    "turndown": "^7.1.0",
+    "zod": "^3.23.0",
+    "node-fetch": "^3.3.2",
+    "http-proxy-agent": "^7.0.0",
+    "https-proxy-agent": "^7.0.0",
+    "socks-proxy-agent": "^8.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/turndown": "^5.0.0",
+    "typescript": "^5.4.0",
+    "tsx": "^4.7.0"
+  }
+}
