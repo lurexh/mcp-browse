@@ -9,10 +9,10 @@ export interface TorStatus {
 }
 
 export class TorController {
-  private socket: net.Socket | null = null;
-  private connected = false;
-  private controlPort: number;
-  private authPassword?: string;
+  socket: net.Socket | null = null;
+  connected = false;
+  controlPort: number;
+  authPassword?: string;
   private buffer = "";
   private resolveQueue: Array<{ resolve: (val: string) => void; reject: (err: Error) => void }> = [];
   private lastRotate = 0;
@@ -128,7 +128,7 @@ export class TorController {
 
   async status(): Promise<TorStatus> {
     const connected = this.connected;
-    let ip: string | undefined;
+    let ip: string | null | undefined;
     if (connected) {
       ip = await this.getInfo("address");
     }
@@ -136,7 +136,7 @@ export class TorController {
       enabled: true,
       connected,
       controlPort: this.controlPort,
-      currentIp: ip,
+      currentIp: ip ?? undefined,
       circuitRotatedAt: this.lastRotate || undefined,
     };
   }
