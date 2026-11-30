@@ -11,6 +11,7 @@ import {
   rotator,
   ProxyRotator,
 } from "./proxy.js";
+import { tor, TorStatus } from "./tor.js";
 import {
   extractText,
   extractLinks,
@@ -34,7 +35,7 @@ function register(name: string, description: string, inputSchema: any, handler: 
 
 const tools: Tool[] = [];
 
-// ---------- Proxy / VPN rotation ----------
+// ---------- Proxy / HTTP rotation ----------
 tools.push(register("web_proxy_status", "Show current proxy/VPN rotation status", {
   type: "object",
   properties: {},
@@ -63,7 +64,7 @@ tools.push(register("web_proxy_set", "Set proxy list (replaces all)", {
   return { content: [{ type: "text", text: `Set ${args.proxies.length} proxies. Rotating every ${args.intervalMs ?? 300000}ms` }] };
 }));
 
-tools.push(register("web_proxy_rotate", "Force rotate to the next proxy now", {
+tools.push(register("web_proxy_rotate", "Force rotate to the next HTTP proxy now", {
   type: "object",
   properties: {},
 }, async () => {
@@ -80,8 +81,59 @@ tools.push(register("web_proxy_interval", "Set rotation interval in milliseconds
   return { content: [{ type: "text", text: `Rotation interval set to ${args.ms}ms` }] };
 }));
 
+// ---------- Tor (better IP rotation) ----------
+tools.push(register("web_tor_connect", "Connect to local Tor control port for circuit-based IP rotation", {
+  type: "object",
+  properties: {
+    controlPort: { type: "number", default: 9051 },
+    authPassword: { type: "string" },
+  },
+}, async (args) => {
+  tor.controlPort = args.controlPort ?? 9051;
+  if (args.authPassword) tor.authPassword = args.authPassword;
+  const ok = await tor.connect();
+  if (!ok) {
+    return { content: [{ type: "text", text: `Failed to connect to Tor control port ${tor.controlPort}. Is Tor running?` }], isError: true };
+  }
+  return { content: [{ type: "text", text: `Connected to Tor control port ${tor.controlPort}` }] };
+}));
+
+tools.push(register("web_tor_rotate", "Signal Tor NEWNYM to rotate exit-node IP (new circuit)", {
+  type: "object",
+  properties: {},
+}, async () => {
+  const ok = await tor.signalNewnym();
+  if (!ok) {
+    return { content: [{ type: "text", text: "Failed to rotate Tor circuit. Connect first with web_tor_connect." }], isError: true };
+  }
+  return { content: [{ type: "text", text: "Tor circuit rotated (NEWNYM). Exit IP changed." }] };
+}));
+
+tools.push(register("web_tor_status", "Show Tor connection and IP status", {
+  type: "object",
+  properties: {},
+}, async () => {
+  const st = await tor.status();
+  const proxySt = rotator.status();
+  return {
+    content: [{ type: "text", text: JSON.stringify({
+      tor: st,
+      proxyRotation: proxySt,
+      activeMethod: st.connected ? "tor-circuit" : (proxySt.total > 0 ? "http-proxy" : "direct"),
+    }, null, 2) }],
+  };
+}));
+
+tools.push(register("web_tor_disconnect", "Disconnect from Tor control port", {
+  type: "object",
+  properties: {},
+}, async () => {
+  tor.disconnect();
+  return { content: [{ type: "text", text: "Disconnected from Tor" }] };
+}));
+
 // ---------- Core fetch / read ----------
-tools.push(register("web_fetch", "Fetch any URL (GET/POST) through rotating proxy", {
+tools.push(register("web_fetch", "Fetch any URL (GET/POST) through Tor or rotating proxy", {
   type: "object",
   properties: {
     url: { type: "string" },
@@ -249,10 +301,14 @@ tools.push(register("web_get_json", "GET a URL and return parsed JSON", {
 }));
 
 // ---------- IP / echo ----------
-tools.push(register("web_my_ip", "Show the IP address the agent is using (via proxy)", {
+tools.push(register("web_my_ip", "Show the IP address the agent is using (Tor exit node or proxy)", {
   type: "object",
   properties: {},
 }, async () => {
+  if (tor.connected) {
+    const ip = await tor.getInfo("address");
+    return { content: [{ type: "text", text: ip ?? "unknown" }] };
+  }
   const r = await fetchText("https://api.ipify.org?format=json");
   return { content: [{ type: "text", text: r }] };
 }));
