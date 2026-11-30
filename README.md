@@ -1,22 +1,50 @@
 # mcp-browse
 
-Cross-platform MCP web browsing server with a built-in **rotating proxy/VPN IP changer**. Works on Termux/Android, Linux, macOS, and Windows — **no Chromium/Playwright required**.
+Cross-platform MCP web browsing server with **Tor circuit-based IP rotation** and HTTP proxy fallback. Works on Termux/Android, Linux, macOS, and Windows — **no Chromium/Playwright required**.
 
 ## How it works
 
-Instead of a headless browser (which doesn't run on Android/Termux), `mcp-browse` uses plain HTTP requests (`node-fetch`) with `cheerio` for parsing. Every outgoing request goes through a rotating proxy, so the IP address the agent appears as changes automatically.
+Instead of a headless browser (which doesn't run on Android/Termux), `mcp-browse` uses plain HTTP requests (`node-fetch`) with `cheerio` for parsing. Every outgoing request goes through Tor or a rotating proxy, so the IP address the agent appears as changes automatically.
 
-### VPN / proxy rotation (every 5 minutes)
+## IP rotation methods (in priority order)
 
-A `ProxyRotator` cycles through your proxy list on a timer (default 300000 ms = 5 minutes). When the interval elapses, the next proxy becomes active for all new outbound requests.
+1. **Tor (recommended)** — Connects to your local Tor control port and sends `SIGNAL NEWNYM` to build a new circuit. This changes the exit-node IP that websites see. Much harder to detect than HTTP proxies.
+2. **HTTP/SOCKS proxy rotation** — Cycles through your proxy list on a timer (default 5 minutes).
+3. **Direct** — No proxy (your real IP).
 
-**Note:** This changes the IP that *websites see* via HTTP proxy rotation. It cannot toggle your system-level VPN without root/admin, which isn't possible cross-platform from a Node app.
+## Tor setup
+
+You need Tor installed and running on the host:
+
+```bash
+# Termux/Android
+pkg install tor
+tor
+
+# Linux
+sudo apt install tor
+sudo systemctl start tor
+
+# macOS
+brew install tor
+tor
+```
+
+Then via MCP:
+```
+web_tor_connect({ controlPort: 9051 })
+web_tor_rotate()          # new circuit, new exit IP
+web_tor_status()          # check current Tor IP
+web_my_ip()               # shows Tor exit IP
+web_read({ url: "https://example.com" })  # routes through Tor
+```
 
 ## Features
 
 | Category | Tools |
 |----------|-------|
-| Proxy / IP | `web_proxy_status`, `web_proxy_add`, `web_proxy_set`, `web_proxy_rotate`, `web_proxy_interval`, `web_my_ip` |
+| Tor / IP | `web_tor_connect`, `web_tor_rotate`, `web_tor_status`, `web_tor_disconnect`, `web_my_ip` |
+| Proxy / IP | `web_proxy_status`, `web_proxy_add`, `web_proxy_set`, `web_proxy_rotate`, `web_proxy_interval` |
 | Fetch / Read | `web_fetch`, `web_read`, `web_title`, `web_markdown`, `web_post`, `web_get_json`, `web_download`, `web_echo` |
 | Extraction | `web_links`, `web_images`, `web_tables`, `web_metadata`, `web_structured`, `web_text_blocks` |
 
@@ -26,7 +54,7 @@ A `ProxyRotator` cycles through your proxy list on a timer (default 300000 ms = 
 git clone https://github.com/lurexh/mcp-browse.git
 cd mcp-browse
 npm install
-npm run build
+node node_modules/typescript/bin/tsc   # build
 ```
 
 ## Run
@@ -48,14 +76,15 @@ npm start
 }
 ```
 
-## Example usage (via MCP client)
+## Example usage
 
 ```
-web_proxy_set({ proxies: ["http://proxy1:8080", "socks5://proxy2:1080"], intervalMs: 300000 })
-web_my_ip()                    // see current exit IP
-web_read({ url: "https://example.com" })
-web_links({ url: "https://news.ycombinator.com" })
-web_proxy_rotate()             // force immediate IP change
+web_tor_connect()
+web_tor_rotate()
+web_my_ip()                      # Tor exit IP
+web_read({ url: "https://httpbin.org/ip" })
+web_tor_rotate()                 # rotate again
+web_read({ url: "https://httpbin.org/ip" })  # different IP
 ```
 
 ## License
