@@ -4,6 +4,7 @@ import fetch from "node-fetch";
 import { HttpProxyAgent } from "http-proxy-agent";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import { SocksProxyAgent } from "socks-proxy-agent";
+import { tor } from "./tor.js";
 
 export interface ProxyEntry {
   url: string;
@@ -85,6 +86,10 @@ export class ProxyRotator {
   }
 
   agentFor(targetUrl: string) {
+    // Prefer Tor SOCKS if connected (rotates IP via NEWNYM circuits)
+    if (tor.connected) {
+      return new SocksProxyAgent("socks5://127.0.0.1:9050");
+    }
     const proxy = this.current();
     if (!proxy) return undefined;
     const isHttps = targetUrl.startsWith("https:");
